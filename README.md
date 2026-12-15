@@ -78,23 +78,40 @@ erDiagram
         geometry geom "Polygon (EPSG:32636)"
     }
 
+    ## Entity-Relationship (ER) Diagram
+
+```mermaid
+erDiagram
+    CATCHMENT_BASINS {
+        int basin_id PK
+        varchar basin_name
+        varchar district_name
+        numeric area_sqkm
+        numeric mean_slope_deg
+        numeric impervious_pct
+        numeric flow_acc_index
+        numeric pop_density
+        numeric risk_score
+        geometry geom "Polygon, EPSG:32636"
+    }
+
     DRAINAGE_NODES {
         int node_id PK
         int basin_id FK
-        varchar node_type "Manhole | Culvert | StormDrain"
+        varchar node_type "Manhole, Culvert, StormDrain"
         numeric capacity_lps
-        varchar status "Clear | Partially_Blocked | Blocked | Under_Repair"
+        varchar status "Clear, Partially_Blocked, Blocked, Under_Repair"
         timestamp last_inspected_at
-        geometry geom "Point (EPSG:32636)"
+        geometry geom "Point, EPSG:32636"
     }
 
     WEATHER_GRID_STATIONS {
         int station_id PK
         varchar station_code UK
-        varchar source_type "MGM | IoT | ERA5_Grid"
+        varchar source_type "MGM, IoT, ERA5_Grid"
         numeric elevation_m
         boolean is_active
-        geometry geom "Point (EPSG:32636)"
+        geometry geom "Point, EPSG:32636"
     }
 
     RAINFALL_RECORDS {
@@ -108,8 +125,8 @@ erDiagram
 
     SYSTEM_USERS {
         int user_id PK
-        varchar role "Citizen | Engineer | Coordinator | Technician"
-        varchar organization "Public | ASKI | AFAD | AKOM"
+        varchar role "Citizen, Engineer, Coordinator, Technician"
+        varchar organization "Public, ASKI, AFAD, AKOM"
         varchar assigned_district
         boolean is_active
         timestamp created_at
@@ -122,9 +139,9 @@ erDiagram
         int reported_by_user_id FK
         timestamp reported_at
         numeric water_depth_cm
-        varchar severity "Low | Medium | High | Critical"
-        varchar verification_status "Unverified | Verified | Rejected | Resolved"
-        geometry geom "Point (EPSG:32636)"
+        varchar severity "Low, Medium, High, Critical"
+        varchar verification_status "Unverified, Verified, Rejected, Resolved"
+        geometry geom "Point, EPSG:32636"
     }
 
     MAINTENANCE_ACTIONS {
@@ -132,11 +149,11 @@ erDiagram
         int node_id FK
         int incident_id FK
         int assigned_user_id FK
-        varchar action_type "Preventive_Cleaning | Emergency_Clearance | Capacity_Upgrade"
-        varchar priority "Low | Medium | High | Critical"
+        varchar action_type "Preventive_Cleaning, Emergency_Clearance, Capacity_Upgrade"
+        varchar priority "Low, Medium, High, Critical"
         timestamp created_at
         timestamp completed_at
-        varchar action_status "Scheduled | In_Progress | Completed | Cancelled"
+        varchar action_status "Scheduled, In_Progress, Completed, Cancelled"
     }
 
     CATCHMENT_BASINS ||--o{ DRAINAGE_NODES : "contains"
@@ -147,6 +164,7 @@ erDiagram
     WEATHER_GRID_STATIONS ||--o{ RAINFALL_RECORDS : "logs"
     SYSTEM_USERS ||--o{ FLOOD_INCIDENTS : "reports"
     SYSTEM_USERS ||--o{ MAINTENANCE_ACTIONS : "assigned_to"
+```
 
 ### Functional Requirements (FR)
 * **FR-01 (Spatial Data Management):** The system shall store and manage multi-geometry spatial entities (polygons for catchment basins, points for drainage nodes, weather stations, and flood incidents) within a spatially enabled relational database (PostGIS).
