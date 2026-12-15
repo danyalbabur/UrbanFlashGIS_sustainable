@@ -387,6 +387,6 @@ sequenceDiagram
 
 ## 8. Project Schedule & Milestones
 - [x] **W1 (8 Dec):** GitHub repository initialized, UN SDG 13 linkage, problem definition, legal/ethical analysis, and Requirements – I.
-- [ ] **W2 (15 Dec):** Requirements – II, ER Diagram (5+ entities), and 3 UML Diagrams (Use-Case, State-Machine, Sequence).
+- [x] **W2 (15 Dec):** Requirements – II, ER Diagram (5+ entities), and 3 UML Diagrams (Use-Case, State-Machine, Sequence).
 - [ ] **W3 (22 Dec):** PostGIS database realization (200+ records per table), real-life dataset integration, and 5+ spatial SQL queries.
 - [ ] **Final (27 Dec):** Final report submission (max 10 pages) to HADI.
