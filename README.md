@@ -64,6 +64,89 @@ The mini-world models the urban stormwater and flash flood lifecycle within a me
 ---
 
 ## 5. System Requirements (Requirements – I)
+erDiagram
+    CATCHMENT_BASINS {
+        int basin_id PK
+        varchar basin_name
+        varchar district_name
+        numeric area_sqkm
+        numeric mean_slope_deg
+        numeric impervious_pct
+        numeric flow_acc_index
+        numeric pop_density
+        numeric risk_score
+        geometry geom "Polygon (EPSG:32636)"
+    }
+
+    DRAINAGE_NODES {
+        int node_id PK
+        int basin_id FK
+        varchar node_type "Manhole | Culvert | StormDrain"
+        numeric capacity_lps
+        varchar status "Clear | Partially_Blocked | Blocked | Under_Repair"
+        timestamp last_inspected_at
+        geometry geom "Point (EPSG:32636)"
+    }
+
+    WEATHER_GRID_STATIONS {
+        int station_id PK
+        varchar station_code UK
+        varchar source_type "MGM | IoT | ERA5_Grid"
+        numeric elevation_m
+        boolean is_active
+        geometry geom "Point (EPSG:32636)"
+    }
+
+    RAINFALL_RECORDS {
+        bigint record_id PK
+        int station_id FK
+        timestamp recorded_at
+        numeric intensity_mm_hr
+        int duration_min
+        boolean is_flash_threshold_exceeded
+    }
+
+    SYSTEM_USERS {
+        int user_id PK
+        varchar role "Citizen | Engineer | Coordinator | Technician"
+        varchar organization "Public | ASKI | AFAD | AKOM"
+        varchar assigned_district
+        boolean is_active
+        timestamp created_at
+    }
+
+    FLOOD_INCIDENTS {
+        int incident_id PK
+        int basin_id FK
+        int nearest_node_id FK
+        int reported_by_user_id FK
+        timestamp reported_at
+        numeric water_depth_cm
+        varchar severity "Low | Medium | High | Critical"
+        varchar verification_status "Unverified | Verified | Rejected | Resolved"
+        geometry geom "Point (EPSG:32636)"
+    }
+
+    MAINTENANCE_ACTIONS {
+        int action_id PK
+        int node_id FK
+        int incident_id FK
+        int assigned_user_id FK
+        varchar action_type "Preventive_Cleaning | Emergency_Clearance | Capacity_Upgrade"
+        varchar priority "Low | Medium | High | Critical"
+        timestamp created_at
+        timestamp completed_at
+        varchar action_status "Scheduled | In_Progress | Completed | Cancelled"
+    }
+
+    CATCHMENT_BASINS ||--o{ DRAINAGE_NODES : "contains"
+    CATCHMENT_BASINS ||--o{ FLOOD_INCIDENTS : "experiences"
+    DRAINAGE_NODES |o--o{ FLOOD_INCIDENTS : "nearest_to"
+    DRAINAGE_NODES ||--o{ MAINTENANCE_ACTIONS : "receives"
+    FLOOD_INCIDENTS |o--o{ MAINTENANCE_ACTIONS : "triggers"
+    WEATHER_GRID_STATIONS ||--o{ RAINFALL_RECORDS : "logs"
+    SYSTEM_USERS ||--o{ FLOOD_INCIDENTS : "reports"
+    SYSTEM_USERS ||--o{ MAINTENANCE_ACTIONS : "assigned_to"
 
 ### Functional Requirements (FR)
 * **FR-01 (Spatial Data Management):** The system shall store and manage multi-geometry spatial entities (polygons for catchment basins, points for drainage nodes, weather stations, and flood incidents) within a spatially enabled relational database (PostGIS).
