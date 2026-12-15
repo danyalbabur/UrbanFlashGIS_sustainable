@@ -64,19 +64,21 @@ The mini-world models the urban stormwater and flash flood lifecycle within a me
 ---
 
 ## 5. System Requirements (Requirements – I)
-erDiagram
-    CATCHMENT_BASINS {
-        int basin_id PK
-        varchar basin_name
-        varchar district_name
-        numeric area_sqkm
-        numeric mean_slope_deg
-        numeric impervious_pct
-        numeric flow_acc_index
-        numeric pop_density
-        numeric risk_score
-        geometry geom "Polygon (EPSG:32636)"
-    }
+### Functional Requirements (FR)
+- **FR-01 (Spatial Data Management):** The system shall store and manage multi-geometry spatial entities (polygons for catchment basins, points for drainage nodes, weather stations, and flood incidents) within a spatially enabled relational database (PostGIS).
+- **FR-02 (Imperviousness & Risk Assessment):** The system shall compute and store impervious surface ratios and topographic vulnerability scores per catchment basin using real-life remote sensing and DEM datasets.
+- **FR-03 (Rainfall Monitoring):** The system shall log timestamped precipitation measurements (mm/hour) per weather station and flag events exceeding flash-flood intensity thresholds.
+- **FR-04 (Crowdsourced Incident Reporting):** The system shall allow citizens to submit location-based flood reports with severity levels, which default to an `Unverified` state until validated by a coordinator.
+- **FR-05 (Drainage Maintenance Lifecycle):** The system shall track the operational state of each drainage node and link blocked or damaged nodes to assigned field maintenance tasks.
+- **FR-06 (Spatial Analytical Querying):** The system shall support complex spatial queries (e.g., buffer analysis, point-in-polygon aggregation, nearest available maintenance unit, and temporal risk comparison) to answer operational and SDG-related questions.
+- **FR-07 (SDG Indicator Reporting):** The system shall generate summary metrics on flood-affected zones, high-risk drainage bottlenecks, and completed mitigation interventions to support SDG 13.1 reporting.
+
+### Non-Functional Requirements (NFR)
+- **NFR-01 (Spatial Reference & Accuracy):** All spatial layers shall adhere to a standardized Coordinate Reference System (`EPSG:4326` for global interoperability and `EPSG:32636` / UTM Zone 36N for metric distance/area calculations in Ankara).
+- **NFR-02 (Performance & Indexing):** Spatial columns shall be indexed using GiST indexes in PostGIS so that analytical queries across tables containing 200+ to 100,000+ records execute in under 2 seconds.
+- **NFR-03 (Security & Privacy):** Role-Based Access Control (RBAC) shall isolate citizen privileges from municipal engineering and emergency administration roles; personally identifiable information (PII) shall never be exposed in public query outputs.
+- **NFR-04 (Data Integrity):** Primary keys, foreign key constraints, and domain check constraints (e.g., valid severity ratings, non-negative rainfall values, valid geometry checks via `ST_IsValid`) shall enforce database consistency.
+- **NFR-05 (Interoperability):** Database tables and query outputs shall be exportable in OGC-compliant formats (GeoJSON, GeoPackage) for direct visualization in QGIS or web GIS platforms.
 
 ### Requirements – II: Business Rules & Traceability
 
