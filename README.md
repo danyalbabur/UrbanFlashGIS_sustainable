@@ -78,7 +78,28 @@ erDiagram
         geometry geom "Polygon (EPSG:32636)"
     }
 
-    ## Entity-Relationship (ER) Diagram
+### Requirements – II: Business Rules & Traceability
+
+**Core Business Rules (BR)**
+- **BR-01 (Flash Flood Threshold):** Precipitation events with `intensity_mm_hr >= 30.0` trigger `is_flash_threshold_exceeded = TRUE`, elevating the priority of flood reports in the corresponding catchment.
+- **BR-02 (Privacy & KVKK Compliance):** Citizen reports strip EXIF metadata before storage and store only an anonymized `reported_by_user_id`; public map layers expose only basin-aggregated statistics.
+- **BR-03 (Verification Lifecycle):** All crowdsourced incidents initialize as `Unverified` and can only transition to `Verified` or `Rejected` by an authorized `DisasterCoordinator`.
+- **BR-04 (Automated Maintenance Dispatch):** Any `Drainage_Node` marked `Blocked` or located within 100 m (`ST_DWithin`) of a `Verified` incident triggers a `Maintenance_Action` work order.
+
+**Actor–Requirement–Database Traceability Matrix**
+
+| Actor | Linked Requirements | Primary Tables | Supporting Diagrams |
+| :--- | :--- | :--- | :--- |
+| **Stormwater Engineer (ASKİ)** | FR-01, FR-02, FR-06, FR-07, NFR-01 | `CATCHMENT_BASINS`, `DRAINAGE_NODES`, `MAINTENANCE_ACTIONS` | ER, Class |
+| **Disaster Coordinator (AFAD/AKOM)** | FR-03, FR-04, FR-06, NFR-03 | `FLOOD_INCIDENTS`, `RAINFALL_RECORDS`, `MAINTENANCE_ACTIONS` | Class, State-Machine, Sequence |
+| **Field Maintenance Technician** | FR-05, NFR-04 | `DRAINAGE_NODES`, `MAINTENANCE_ACTIONS` | Class, State-Machine |
+| **Citizen (Public User)** | FR-04, NFR-03 | `FLOOD_INCIDENTS`, `SYSTEM_USERS` | Class, Sequence |
+
+---
+
+## System Design & UML Diagrams
+
+### 1. Entity-Relationship (ER) Diagram (7 Entities)
 
 ```mermaid
 erDiagram
@@ -164,6 +185,169 @@ erDiagram
     WEATHER_GRID_STATIONS ||--o{ RAINFALL_RECORDS : "logs"
     SYSTEM_USERS ||--o{ FLOOD_INCIDENTS : "reports"
     SYSTEM_USERS ||--o{ MAINTENANCE_ACTIONS : "assigned_to"
+```
+
+### 2. Class Diagram
+
+```mermaid
+classDiagram
+    class CatchmentBasin {
+        -int basinId
+        -String basinName
+        -float imperviousPct
+        -float meanSlopeDeg
+        -float riskScore
+        +calculateRiskScore() float
+        +getActiveIncidents() List
+    }
+
+    class DrainageNode {
+        -int nodeId
+        -String nodeType
+        -float capacityLps
+        -String status
+        +updateStatus(newStatus) void
+        +isBlocked() bool
+    }
+
+    class FloodIncident {
+        -int incidentId
+        -DateTime reportedAt
+        -float waterDepthCm
+        -String severity
+        -String verificationStatus
+        +stripPhotoEXIF() void
+        +updateVerification(status) void
+    }
+
+    class MaintenanceAction {
+        -int actionId
+        -String actionType
+        -String priority
+        -String actionStatus
+        +assignTechnician(userId) void
+        +markCompleted() void
+    }
+
+    class WeatherGridStation {
+        -int stationId
+        -String sourceType
+        -float elevationM
+        +logRainfall(intensityMmHr) void
+        +checkFlashThreshold() bool
+    }
+
+    class SystemUser {
+        <<abstract>>
+        -int userId
+        -String organization
+        +authenticate() bool
+    }
+
+    class Citizen {
+        +submitFloodReport() FloodIncident
+        +viewPublicAdvisories() List
+    }
+
+    class MunicipalStaff {
+        <<abstract>>
+        -String assignedDistrict
+        +accessRestrictedLayer() void
+    }
+
+    class StormwaterEngineer {
+        +analyzeRiskHotspots() void
+        +generateSDGReport() void
+    }
+
+    class DisasterCoordinator {
+        +validateIncident(incidentId) void
+        +dispatchTeam(actionId) void
+    }
+
+    class FieldTechnician {
+        +updateNodeStatus(nodeId) void
+        +completeWorkOrder(actionId) void
+    }
+
+    CatchmentBasin "1" o-- "1..*" DrainageNode : contains
+    CatchmentBasin "1" --> "0..*" FloodIncident : experiences
+    DrainageNode "0..1" --> "0..*" FloodIncident : nearest to
+    DrainageNode "1" --> "0..*" MaintenanceAction : receives
+    FloodIncident "0..1" --> "0..*" MaintenanceAction : triggers
+    WeatherGridStation "1" --> "0..*" CatchmentBasin : monitors
+
+    SystemUser <|-- Citizen
+    SystemUser <|-- MunicipalStaff
+    MunicipalStaff <|-- StormwaterEngineer
+    MunicipalStaff <|-- DisasterCoordinator
+    MunicipalStaff <|-- FieldTechnician
+
+    Citizen "1" --> "0..*" FloodIncident : reports
+    FieldTechnician "1" --> "0..*" MaintenanceAction : executes
+```
+
+### 3. State-Machine Diagram (`FloodIncident` Lifecycle)
+
+```mermaid
+stateDiagram-v2
+    [*] --> Unverified : citizenSubmitsReport()
+
+    Unverified : entry / stripEXIF(), logTimestamp()
+    Unverified : exit / recordAuditTrail()
+
+    Unverified --> Rejected : coordinatorReviews [falseAlarm or duplicate]
+    Unverified --> Verified : coordinatorReviews [validLocation and rainfall >= 30mm/hr]
+
+    Rejected --> [*]
+
+    Verified : entry / flagRiskBasin(), checkNearestNode()
+
+    Verified --> ActiveResponse : dispatchMaintenanceTeam()
+
+    state ActiveResponse {
+        [*] --> Dispatched
+        Dispatched --> OnSiteMitigation : technicianArrives()
+        OnSiteMitigation --> DrainageRestored : clearBlockage [waterDepth <= 5cm]
+        DrainageRestored --> [*]
+    }
+
+    ActiveResponse --> Resolved : completeWorkOrder()
+
+    Resolved : entry / updateSDGMetrics(), closeIncident()
+    Resolved --> [*]
+```
+
+### 4. Sequence Diagram (Incident Reporting & Dispatch Flow)
+
+```mermaid
+sequenceDiagram
+    actor Citizen
+    participant UI as WebGIS_UI
+    participant API as PrivacyValidationAPI
+    participant DB as PostGIS_DB
+    actor Coordinator as DisasterCoordinator
+
+    Citizen->>+UI: 1: submitFloodReport(lat, lon, depth, photo)
+    UI->>+API: 1.1: sanitizeAndValidate(reportData)
+    API->>API: 1.1.1: stripPhotoEXIF(), maskUserID()
+    API->>+DB: 1.2: spatialJoinBasinAndNode(ST_Within, ST_DWithin)
+    DB-->>-API: 1.2.1: return(basin_id, nearest_node_id, rainfall)
+
+    alt valid geometry inside Ankara
+        API->>+DB: 1.3: insertIncident(status=Unverified)
+        DB-->>-API: 1.3.1: incident_id
+        API-->>UI: 1.3.2: displayConfirmation(incident_id)
+        API->>+Coordinator: 1.4: pushAlert(incident_id, rainfall)
+        Coordinator->>+DB: 1.5: verifyAndDispatch(incident_id, team_id)
+        DB-->>-Coordinator: 1.5.1: workOrderCreated(action_id)
+        deactivate Coordinator
+    else outside study area or invalid geometry
+        API-->>UI: 1.6: displayValidationError()
+    end
+
+    deactivate API
+    deactivate UI
 ```
 
 ### Functional Requirements (FR)
