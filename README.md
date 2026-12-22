@@ -369,24 +369,72 @@ sequenceDiagram
 * **NFR-05 (Interoperability):** Database tables and query outputs shall be exportable in OGC-compliant formats (GeoJSON, GeoPackage) for direct visualization in QGIS or web GIS platforms.
 
 ---
+## 6. Integrated Real-Life Datasets & Technology Stack
 
-## 6. Planned Real-Life Datasets & Technology Stack
+Rather than relying solely on synthetic data, the core hydrological, infrastructure, and meteorological layers were integrated from real-life open geospatial datasets covering the **Ankara Metropolitan Area** (Çankaya, Yenimahalle, Altındağ, Keçiören, Etimesgut, Mamak, Gölbaşı, and Pursaklar):
 
-* **Impervious Surfaces:** Copernicus High Resolution Layer (HRL) Imperviousness Density / CORINE Land Cover
-* **Topography & Hydrology:** Copernicus DEM (30m) / SRTM DEM (for watershed delineation and slope)
-* **Urban Infrastructure:** OpenStreetMap (OSM) road network, buildings, and waterways
-* **Meteorological Data:** Open-Meteo / ERA5 historical hourly precipitation records
-* **Core Tech Stack:** PostgreSQL + PostGIS, QGIS, Python (`geopandas`, `psycopg2`, `Faker` for synthetic record generation), Draw.io / PlantUML (for ER & UML diagrams)
-
----
-
-## 7. Literature Integration (Scopus Reference)
-* *Status: In progress for W2.* A peer-reviewed Scopus-indexed article on GIS-based urban flash flood susceptibility and drainage vulnerability will be reviewed to calibrate the risk parameters and entity attributes in the database schema.
+- **Topography & Hydrology (`catchment_basins`):** **Copernicus DEM** (via Open-Meteo Elevation API) — used to calculate actual elevation, terrain slope (`mean_slope_deg`), and **D8 hydrological flow accumulation** (`flow_acc_index`) across **225 micro-catchments**.
+- **Urban Drainage Infrastructure (`drainage_nodes`):** **OpenStreetMap (OSM)** via Overpass API — **599 real stormwater infrastructure nodes** (manholes, culverts, drains, and urban stream corridors) spatially matched (`ST_Within`) to Ankara micro-catchments.
+- **Meteorological Time-Series (`weather_grid_stations`, `rainfall_records`):** **Open-Meteo Historical Weather API (ERA5 Reanalysis)** — **225 spatial grid stations** with Copernicus DEM elevations and **2,427 real hourly precipitation records** from the **June 3–13, 2023** Ankara severe rainfall period (peak ERA5 grid-averaged intensity: **8.80 mm/hr**).
+- **Operational & Crowdsourced Layers (`system_users`, `flood_incidents`, `maintenance_actions`):** Because citizen incident reports and municipal work orders are restricted under **KVKK (Law No. 6698)** and municipal security policies, these tables were synthetically populated (**250–300 rows per table**) anchored to the real catchment geometries, OSM drainage nodes, and peak ERA5 rainfall timestamps.
+- **Core Tech Stack:** PostgreSQL 18 + PostGIS (`EPSG:32636` / UTM Zone 36N & `EPSG:4326`), pgAdmin 4, Python (`geopandas`, `shapely`, `pandas`, `numpy`, `requests`), Mermaid UML/ER, GitHub.
 
 ---
 
-## 8. Project Schedule & Milestones
+## 7. Database Realization & Spatial Analytical Queries (W3)
+
+### Database Realization (`sql/urbanflashgis_w3_full.sql`)
+The full relational and spatial schema—including `PRIMARY KEY`, `FOREIGN KEY`, domain `CHECK`, `ST_IsValid(geom)` constraints, and **GiST / B-Tree indexes**—was deployed on **PostgreSQL 18 with PostGIS** (`498 ms` full load time). Every table meets or exceeds the **200+ row** requirement with **100% valid PostGIS geometries**:
+
+| Table Name | Geometry Type (SRID) | Data Origin | Row Count | Verified Integrity / Key Metric |
+| :--- | :--- | :--- | ---: | :--- |
+| `catchment_basins` | `Polygon (EPSG:32636)` | Real (Copernicus DEM + D8 Flow Acc.) | 225 | 225 / 225 valid geometries |
+| `drainage_nodes` | `Point (EPSG:32636)` | Real (OpenStreetMap) | 599 | 263 blocked or partially blocked |
+| `weather_grid_stations` | `Point (EPSG:32636)` | Real (ERA5 Grid + Copernicus DEM) | 225 | 225 / 225 valid geometries |
+| `rainfall_records` | Tabular (Time-Series) | Real (Open-Meteo ERA5, Jun 2023) | 2,427 | Max `8.80 mm/hr`; 570 threshold alerts |
+| `system_users` | Tabular (RBAC Roles) | Synthetic (KVKK-Compliant) | 250 | 180 citizens, 70 municipal staff |
+| `flood_incidents` | `Point (EPSG:32636)` | Synthetic on Real Risk Coordinates | 300 | 216 verified or resolved incidents |
+| `maintenance_actions` | Tabular (Work Orders) | Synthetic Operational Lifecycle | 260 | 108 completed (`41.5%` overall rate) |
+
+### Spatial & Operational Queries (`sql/queries.sql`)
+Six SQL/PostGIS analytical queries were executed and validated in pgAdmin 4 to serve all system actors and quantify UN SDG 13.1 indicators:
+
+| Query | Target Actor / SDG | PostGIS & SQL Techniques | Key Output from Ankara Database |
+| :--- | :--- | :--- | :--- |
+| **Q1** | System Audit (`NFR-04`) | `COUNT(*)`, `ST_IsValid(geom)` | Confirmed all 7 tables exceed 200 rows (225 to 2,427 rows) with zero invalid geometries. |
+| **Q2** | Stormwater Engineer (`FR-02`, `FR-06`) | Point-in-Polygon (`ST_Within`), `FILTER` | Identified the highest-incident micro-basin hotspot in **Çankaya** (`risk_score = 63.06`, **19** verified/resolved floods). |
+| **Q3** | Operations / BR-04 (`FR-05`, `FR-06`) | 100 m Metric Buffer (`ST_DWithin`), `ST_Distance`, `NOT EXISTS` | Flagged **117 urgent high/critical flood–drain pairs** within 100 m of compromised OSM drains lacking completed clearance (closest distance: **1.9 m**). |
+| **Q4** | Disaster Coordinator (`FR-03`, `FR-06`) | Spatiotemporal KNN (`<->` + `LATERAL`), `INTERVAL` | Matched verified critical incidents (`>74 cm` water depth) to nearest ERA5 station **`ANK-ERA5-080`** (**179.7 m** away) recording **8.60 mm/hr** within ±3 hours. |
+| **Q5** | **UN SDG 13.1.1** (`FR-07`) | CTEs, Metric Polygon Area (`ST_Area` in `EPSG:32636`) | Estimated **138,550 directly affected residents** across **70 flood-hit basins** (**148.70 km²**); highest exposure in **Çankaya** (**38,064** people across **38.26 km²**). |
+| **Q6** | **UN SDG 13.1.3** (`FR-05`, `FR-07`) | Multi-table `JOIN`, `EXTRACT(EPOCH)`, `NULLIF` | Audited maintenance completion rates and resolution latency across all 8 Ankara districts in **99 ms**. |
+
+### Sample Analytical Output — Q6 (SDG 13.1.3 Municipal Adaptation Audit)
+
+| District | Total Actions | Completed | Preventive Cleanings | Capacity Upgrades | Completion Rate (%) | Avg. Resolution (hrs) |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| **Pursaklar** | 3 | 2 | 0 | 0 | 66.7 | 4.00 |
+| **Yenimahalle** | 60 | 30 | 17 | 6 | 50.0 | 9.07 |
+| **Altındağ** | 32 | 14 | 7 | 5 | 43.8 | 6.93 |
+| **Keçiören** | 24 | 10 | 5 | 1 | 41.7 | 5.60 |
+| **Çankaya** | 94 | 37 | 23 | 8 | 39.4 | 8.95 |
+| **Etimesgut** | 31 | 11 | 12 | 1 | 35.5 | 11.00 |
+| **Mamak** | 6 | 2 | 1 | 0 | 33.3 | 13.50 |
+| **Gölbaşı** | 10 | 2 | 4 | 0 | 20.0 | 13.00 |
+
+### Initial Insights & Applicability
+- **Sub-Second Spatial Performance (`NFR-02`):** With GiST spatial indexes on `EPSG:32636` geometries, complex multi-table analytical queries executed in **99–151 ms**, well under the 2-second requirement.
+- **Resource Allocation Imbalances (Q5 & Q6):** **Çankaya** carries both the highest estimated population exposure (**38,064 residents** over **38.26 km²**) and the heaviest operational workload (**94 actions**), yet its completion rate sits at **39.4%**. Conversely, **Pursaklar** shows the highest percentage (**66.7%**) solely due to a low sample size (3 actions, zero preventive cleanings), while **Mamak** (**13.50 hrs**) and **Gölbaşı** (**20.0% completion, 13.00 hrs**) exhibit the longest response latencies—demonstrating why municipal dispatch must balance percentage KPIs against absolute demand and latency.
+- **Hydrological Scale Awareness (Q4):** ERA5 grid-averaged hourly maxima (**8.80 mm/hr**) smooth out localized convective cloudburst spikes compared to point rain gauges; therefore, the database applies an adaptive quantile threshold (`570` flagged high-intensity records) alongside spatial KNN matching (`<->`), reinforcing the project's transparency principle regarding meteorological model resolution.
+
+---
+
+## 8. Literature Integration (Scopus Reference)
+- **Status:** Scheduled for the Final Report (27 Dec). A peer-reviewed Scopus-indexed article on GIS-based urban flash flood susceptibility and impervious surface weighting will be documented to calibrate and justify the `risk_score` formula and spatial threshold parameters.
+
+---
+
+## 9. Project Schedule & Milestones
 - [x] **W1 (8 Dec):** GitHub repository initialized, UN SDG 13 linkage, problem definition, legal/ethical analysis, and Requirements – I.
-- [x] **W2 (15 Dec):** Requirements – II, ER Diagram (5+ entities), and 3 UML Diagrams (Use-Case, State-Machine, Sequence).
-- [ ] **W3 (22 Dec):** PostGIS database realization (200+ records per table), real-life dataset integration, and 5+ spatial SQL queries.
-- [ ] **Final (27 Dec):** Final report submission (max 10 pages) to HADI.
+- [x] **W2 (15 Dec):** Requirements – II, ER Diagram (7 entities), and 3 UML Diagrams (Class, State-Machine, Sequence).
+- [x] **W3 (22 Dec):** PostGIS database realization (225–2,427 rows per table), real-life Ankara datasets (Copernicus DEM, 599 OSM drainage nodes, ERA5 hourly rainfall), and 6 validated spatial/SDG SQL queries.
+- [ ] **Final (27 Dec):** Scopus literature integration and final report submission (max 10 pages) to HADI.
