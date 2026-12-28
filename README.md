@@ -429,12 +429,11 @@ Six SQL/PostGIS analytical queries were executed and validated in pgAdmin 4 to s
 ---
 
 ## 8. Literature Integration (Scopus Reference)
-- **Status:** Scheduled for the Final Report (27 Dec). A peer-reviewed Scopus-indexed article on GIS-based urban flash flood susceptibility and impervious surface weighting will be documented to calibrate and justify the `risk_score` formula and spatial threshold parameters.
-
----
+- **Reference:** Feng, B., Wang, J., Zhang, Y., Hall, B., & Zeng, C. (2020). *Urban flood hazard mapping using a hydraulic–GIS combined model.* **Natural Hazards**, 100(3), 1089–1104. Springer (Scopus-indexed).
+- **Utilization in UrbanFlashGIS:** Feng et al. (2020) demonstrated that a simplified GIS multi-criteria model calibrated with hydrological parameters can reproduce hydraulic flood hazard patterns efficiently, and that **spatially variable impervious surface percentages** yield significantly better agreement with hydraulic modeling than uniform city-wide imperviousness values. This directly justified storing micro-catchment-level `impervious_pct` alongside Copernicus DEM slope and D8 flow accumulation in `catchment_basins` to compute a fast, database-resident `risk_score`.
 
 ## 9. Project Schedule & Milestones
 - [x] **W1 (8 Dec):** GitHub repository initialized, UN SDG 13 linkage, problem definition, legal/ethical analysis, and Requirements – I.
 - [x] **W2 (15 Dec):** Requirements – II, ER Diagram (7 entities), and 3 UML Diagrams (Class, State-Machine, Sequence).
 - [x] **W3 (22 Dec):** PostGIS database realization (225–2,427 rows per table), real-life Ankara datasets (Copernicus DEM, 599 OSM drainage nodes, ERA5 hourly rainfall), and 6 validated spatial/SDG SQL queries.
-- [ ] **Final (27 Dec):** Scopus literature integration and final report submission (max 10 pages) to HADI.
+- [x] **Final (27 Dec):** Scopus literature integration (Feng et al., 2020) and Final Report submission to HADI.
